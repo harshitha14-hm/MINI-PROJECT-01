@@ -1,4 +1,4 @@
-import { UserPlus } from 'lucide-react'
+import { AlertCircle, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
@@ -10,14 +10,17 @@ export default function RegisterPage() {
 
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [fieldErrors, setFieldErrors] = useState({})
+  const [authError, setAuthError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleChange = (e) => {
     const { name, value } = e.target
     setForm((prev) => ({ ...prev, [name]: value }))
     setFieldErrors((prev) => ({ ...prev, [name]: '' }))
+    setAuthError('')
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const errors = validateRegistrationForm(form)
     if (Object.keys(errors).length > 0) {
@@ -25,13 +28,23 @@ export default function RegisterPage() {
       return
     }
 
-    const result = register(form)
-    if (!result.ok) {
-      setFieldErrors({ [result.field || 'email']: result.error })
-      return
-    }
+    setIsSubmitting(true)
+    setAuthError('')
+    try {
+      const result = await register(form)
+      if (!result.ok) {
+        if (result.field) {
+          setFieldErrors({ [result.field]: result.error })
+        } else {
+          setAuthError(result.error)
+        }
+        return
+      }
 
-    navigate('/dashboard')
+      navigate('/dashboard')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -41,11 +54,21 @@ export default function RegisterPage() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF2FF] text-[#4F46E5]">
             <UserPlus className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h1 className="mt-4 text-2xl font-bold text-[#1E1B4B]">Create Sample Profile</h1>
+          <h1 className="mt-4 text-2xl font-bold text-[#1E1B4B]">Create Your Account</h1>
           <p className="mt-1.5 text-sm text-slate-600">
-            Join the Skill Swap prototype (saved locally in your browser).
+            Join Skill Swap to share what you know and learn with peers.
           </p>
         </div>
+
+        {authError ? (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{authError}</span>
+          </div>
+        ) : null}
 
         <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
           <div>
@@ -114,13 +137,17 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          <button type="submit" className="btn-primary w-full py-2.5">
-            Register
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="btn-primary w-full py-2.5 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting ? 'Creating account...' : 'Register'}
           </button>
         </form>
 
         <p className="mt-5 text-center text-sm text-slate-600">
-          Already have a sample account?{' '}
+          Already have an account?{' '}
           <Link to="/login" className="font-semibold text-[#4F46E5] hover:underline">
             Login
           </Link>

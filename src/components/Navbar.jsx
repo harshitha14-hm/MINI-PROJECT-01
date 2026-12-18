@@ -1,28 +1,19 @@
 import { useState } from 'react'
-import { LayoutDashboard, LogOut, Menu, UserCheck, UserX, X } from 'lucide-react'
+import { LayoutDashboard, LogOut, Menu, X } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import Logo from './Logo'
 
 export default function Navbar() {
-  const { isSignedIn, currentUser, toggleSampleUser, logout } = useApp()
+  const { isSignedIn, currentUser, logout } = useApp()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
 
-  const handleLogout = () => {
-    logout()
+  const handleLogout = async () => {
+    await logout()
     setMobileMenuOpen(false)
     navigate('/')
-  }
-
-  const handleToggleDemo = () => {
-    const willSignIn = !isSignedIn
-    toggleSampleUser()
-    setMobileMenuOpen(false)
-    if (!willSignIn && location.pathname === '/dashboard') {
-      navigate('/')
-    }
   }
 
   return (
@@ -32,31 +23,6 @@ export default function Navbar() {
 
         {/* Desktop controls */}
         <div className="hidden items-center gap-3 md:flex">
-          {/* Sample-user toggle for demonstration */}
-          <button
-            type="button"
-            onClick={handleToggleDemo}
-            aria-pressed={isSignedIn}
-            title="Prototype toggle: switch between visitor and signed-in sample student states"
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-              isSignedIn
-                ? 'border-[#C7D2FE] bg-[#EEF2FF] text-[#4338CA] hover:bg-[#E0E7FF]'
-                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            {isSignedIn ? (
-              <>
-                <UserCheck className="h-3.5 w-3.5 text-[#4F46E5]" aria-hidden="true" />
-                <span>Sample User: Signed In</span>
-              </>
-            ) : (
-              <>
-                <UserX className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-                <span>Sample User: Visitor</span>
-              </>
-            )}
-          </button>
-
           {isSignedIn && currentUser ? (
             <>
               <Link
@@ -80,11 +46,11 @@ export default function Navbar() {
                   />
                   <span
                     className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500"
-                    title="Signed-in sample profile indicator"
+                    title="Signed in"
                   />
                 </div>
                 <span className="text-sm font-semibold text-[#1E1B4B]">
-                  {currentUser.name}
+                  {currentUser.name || currentUser.email}
                 </span>
               </div>
 
@@ -125,29 +91,6 @@ export default function Navbar() {
       {mobileMenuOpen ? (
         <div className="border-t border-[#E0E7FF] bg-white px-4 py-4 md:hidden">
           <div className="flex flex-col gap-3">
-            <button
-              type="button"
-              onClick={handleToggleDemo}
-              aria-pressed={isSignedIn}
-              className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
-                isSignedIn
-                  ? 'border-[#C7D2FE] bg-[#EEF2FF] text-[#4338CA]'
-                  : 'border-slate-200 bg-slate-50 text-slate-700'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2">
-                {isSignedIn ? (
-                  <UserCheck className="h-4 w-4 text-[#4F46E5]" />
-                ) : (
-                  <UserX className="h-4 w-4 text-slate-500" />
-                )}
-                {isSignedIn ? 'Sample User: Signed In' : 'Sample User: Visitor'}
-              </span>
-              <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium shadow-sm">
-                Switch
-              </span>
-            </button>
-
             {isSignedIn && currentUser ? (
               <>
                 <div className="flex items-center gap-3 rounded-xl border border-[#E0E7FF] bg-[#F8FAFC] p-3">
@@ -160,8 +103,10 @@ export default function Navbar() {
                     <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-[#1E1B4B]">{currentUser.name}</p>
-                    <p className="text-xs text-slate-500">Sample Student Profile</p>
+                    <p className="text-sm font-semibold text-[#1E1B4B]">
+                      {currentUser.name || currentUser.email}
+                    </p>
+                    <p className="text-xs text-slate-500">{currentUser.email}</p>
                   </div>
                 </div>
 

@@ -28,7 +28,7 @@ const STEPS = [
 ]
 
 export default function HomePage() {
-  const { isSignedIn, signInAsDemo } = useApp()
+  const { isSignedIn } = useApp()
 
   return (
     <div className="bg-[#F8FAFC]">
@@ -70,13 +70,6 @@ export default function HomePage() {
                   </Link>
                   <Link to="/login" className="btn-secondary px-6 py-3 text-base">
                     Login
-                  </Link>
-                  <Link
-                    to="/dashboard"
-                    onClick={signInAsDemo}
-                    className="text-sm font-semibold text-[#4F46E5] underline decoration-[#C7D2FE] underline-offset-4 hover:text-[#4338CA]"
-                  >
-                    Try Demo Dashboard
                   </Link>
                 </>
               )}
@@ -145,7 +138,7 @@ export default function HomePage() {
             Ready to swap your first skill?
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base">
-            Create a sample student profile, find a Perfect Match, or join a weekly study group in
+            Create your student profile, find a Perfect Match, or join a weekly study group in
             seconds.
           </p>
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3.5">
@@ -161,7 +154,7 @@ export default function HomePage() {
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <Link to="/login" className="btn-secondary px-6 py-3">
-                  Sign In to Demo
+                  Login
                 </Link>
               </>
             )}

@@ -1,11 +1,14 @@
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from 'firebase/auth'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { createAvatarSvg } from '../assets/avatars'
-import {
-  DEFAULT_SAMPLE_USER,
-  SAMPLE_CREDENTIALS,
-  SAMPLE_GROUPS,
-  SAMPLE_STUDENTS,
-} from '../data/sampleData'
+import { SAMPLE_GROUPS, SAMPLE_STUDENTS } from '../data/sampleData'
+import { auth } from '../firebase/config'
 import { loadAppState, saveAppState } from '../utils/storage'
 
 const AppContext = createContext(null)
@@ -20,27 +23,113 @@ function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
 }
 
+function buildStudentProfile({ id, name, email }) {
+  const cleanName = String(name || '').trim() || 'SkillSwap Student'
+  return {
+    id,
+    name: cleanName,
+    email,
+    role: 'Student & Hobbyist',
+    bio: 'Excited to share knowledge, discover learning partners, and collaborate in study groups.',
+    teachSkill: 'React',
+    learnSkill: 'Spanish',
+    avatar: createAvatarSvg(getInitials(cleanName), '#4F46E5', '#8B5CF6'),
+  }
+}
+
+function upsertFirebaseAccount(prev, firebaseUser, overrideName) {
+  const email = String(firebaseUser.email || '').trim().toLowerCase()
+  const existing = prev.accounts.find(
+    (acc) => acc.email.toLowerCase() === email || acc.profile?.id === firebaseUser.uid
+  )
+
+  const preferredName = String(overrideName || firebaseUser.displayName || '').trim()
+  const fallbackName = existing?.profile?.name || email.split('@')[0] || 'SkillSwap Student'
+  const resolvedName = preferredName || fallbackName
+
+  const profile = existing
+    ? {
+        ...existing.profile,
+        id: existing.profile.id || firebaseUser.uid,
+        email,
+        name: resolvedName,
+        avatar:
+          preferredName && preferredName !== existing.profile.name
+            ? createAvatarSvg(getInitials(resolvedName), '#4F46E5', '#8B5CF6')
+            : existing.profile.avatar,
+      }
+    : buildStudentProfile({ id: firebaseUser.uid, name: resolvedName, email })
+
+  const nextAccounts = existing
+    ? prev.accounts.map((acc) =>
+        acc.email.toLowerCase() === existing.email.toLowerCase() ? { email, profile } : acc
+      )
+    : [...prev.accounts, { email, profile }]
+
+  return {
+    ...prev,
+    accounts: nextAccounts,
+  }
+}
+
+function getFirebaseAuthError(error) {
+  const code = error?.code || ''
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return {
+        field: 'email',
+        message: 'An account with this email already exists. Please sign in instead.',
+      }
+    case 'auth/invalid-email':
+      return {
+        field: 'email',
+        message: 'Please enter a valid email address.',
+      }
+    case 'auth/weak-password':
+      return {
+        field: 'password',
+        message: 'Password is too weak. Please use at least 6 characters.',
+      }
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return {
+        message: 'Invalid email or password. Please check your credentials and try again.',
+      }
+    case 'auth/user-disabled':
+      return {
+        message: 'This account has been disabled. Please contact support.',
+      }
+    case 'auth/too-many-requests':
+      return {
+        message: 'Too many attempts. Please wait a moment and try again.',
+      }
+    case 'auth/network-request-failed':
+      return {
+        message: 'Network error. Please check your internet connection and try again.',
+      }
+    case 'auth/operation-not-allowed':
+      return {
+        message: 'Email/Password authentication is not enabled in your Firebase project.',
+      }
+    default:
+      return {
+        message: error?.message || 'Authentication failed. Please try again.',
+      }
+  }
+}
+
 function buildInitialState() {
   const saved = loadAppState()
   if (saved && Array.isArray(saved.accounts) && Array.isArray(saved.groups)) {
     return {
-      isSignedIn: Boolean(saved.isSignedIn),
-      activeEmail: saved.activeEmail || DEFAULT_SAMPLE_USER.email,
-      accounts: saved.accounts,
+      accounts: saved.accounts.map(({ email, profile }) => ({ email, profile })),
       groups: saved.groups,
     }
   }
 
   return {
-    isSignedIn: false,
-    activeEmail: DEFAULT_SAMPLE_USER.email,
-    accounts: [
-      {
-        email: DEFAULT_SAMPLE_USER.email,
-        password: SAMPLE_CREDENTIALS[0].password,
-        profile: { ...DEFAULT_SAMPLE_USER },
-      },
-    ],
+    accounts: [],
     groups: SAMPLE_GROUPS.map((group) => ({
       ...group,
       memberIds: [...group.memberIds],
@@ -50,109 +139,89 @@ function buildInitialState() {
 
 export function AppProvider({ children }) {
   const [state, setState] = useState(buildInitialState)
+  const [authUser, setAuthUser] = useState(() => auth.currentUser)
+  const [authLoading, setAuthLoading] = useState(true)
 
   useEffect(() => {
     saveAppState(state)
   }, [state])
 
-  const activeAccount = useMemo(() => {
-    return (
-      state.accounts.find(
-        (acc) => acc.email.toLowerCase() === String(state.activeEmail).toLowerCase()
-      ) || state.accounts[0]
-    )
-  }, [state.accounts, state.activeEmail])
-
-  const currentUser = state.isSignedIn && activeAccount ? activeAccount.profile : null
-
-  const toggleSampleUser = () => {
-    setState((prev) => ({
-      ...prev,
-      isSignedIn: !prev.isSignedIn,
-      activeEmail: prev.activeEmail || DEFAULT_SAMPLE_USER.email,
-    }))
-  }
-
-  const signInAsDemo = () => {
-    setState((prev) => ({
-      ...prev,
-      isSignedIn: true,
-      activeEmail: prev.activeEmail || DEFAULT_SAMPLE_USER.email,
-    }))
-  }
-
-  const logout = () => {
-    setState((prev) => ({
-      ...prev,
-      isSignedIn: false,
-    }))
-  }
-
-  const login = (email, password) => {
-    const normalizedEmail = String(email || '').trim().toLowerCase()
-    const match = state.accounts.find(
-      (acc) => acc.email.toLowerCase() === normalizedEmail && acc.password === password
-    )
-
-    if (!match) {
-      return {
-        ok: false,
-        error:
-          'Invalid sample credentials. Use aarav@skillswap.edu / demo1234 or register a new demo account.',
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
+        setAuthUser({
+          uid: firebaseUser.uid,
+          email: firebaseUser.email,
+          displayName: firebaseUser.displayName,
+        })
+        setState((prev) => upsertFirebaseAccount(prev, firebaseUser))
+      } else {
+        setAuthUser(null)
       }
-    }
+      setAuthLoading(false)
+    })
 
-    setState((prev) => ({
-      ...prev,
-      isSignedIn: true,
-      activeEmail: match.email,
-    }))
+    return () => unsubscribe()
+  }, [])
 
-    return { ok: true, user: match.profile }
+  const isSignedIn = Boolean(authUser)
+
+  const currentUser = useMemo(() => {
+    if (!authUser) return null
+    const email = String(authUser.email || '').trim().toLowerCase()
+    const existing = state.accounts.find(
+      (acc) => acc.email?.toLowerCase() === email || acc.profile?.id === authUser.uid
+    )
+    if (existing?.profile) return existing.profile
+
+    return buildStudentProfile({
+      id: authUser.uid,
+      name: authUser.displayName || email.split('@')[0] || 'SkillSwap Student',
+      email,
+    })
+  }, [authUser, state.accounts])
+
+  const logout = async () => {
+    await signOut(auth)
+    setAuthUser(null)
   }
 
-  const register = ({ name, email, password }) => {
+  const login = async (email, password) => {
+    const normalizedEmail = String(email || '').trim().toLowerCase()
+
+    try {
+      const credential = await signInWithEmailAndPassword(auth, normalizedEmail, password)
+      setAuthUser({
+        uid: credential.user.uid,
+        email: credential.user.email,
+        displayName: credential.user.displayName,
+      })
+      setState((prev) => upsertFirebaseAccount(prev, credential.user))
+      return { ok: true }
+    } catch (error) {
+      const { message } = getFirebaseAuthError(error)
+      return { ok: false, error: message }
+    }
+  }
+
+  const register = async ({ name, email, password }) => {
     const cleanName = String(name || '').trim()
     const cleanEmail = String(email || '').trim().toLowerCase()
 
-    const alreadyExists = state.accounts.some(
-      (acc) => acc.email.toLowerCase() === cleanEmail
-    )
-
-    if (alreadyExists) {
-      return {
-        ok: false,
-        field: 'email',
-        error: 'This email is already used by a sample profile. Please sign in instead.',
-      }
+    try {
+      const credential = await createUserWithEmailAndPassword(auth, cleanEmail, password)
+      await updateProfile(credential.user, { displayName: cleanName })
+      setAuthUser({
+        uid: credential.user.uid,
+        email: credential.user.email,
+        displayName: cleanName,
+      })
+      setState((prev) => upsertFirebaseAccount(prev, credential.user, cleanName))
+      return { ok: true }
+    } catch (error) {
+      const { field, message } = getFirebaseAuthError(error)
+      return { ok: false, field, error: message }
     }
-
-    const newProfile = {
-      id: `student-${Date.now()}`,
-      name: cleanName,
-      email: cleanEmail,
-      role: 'Student & Hobbyist',
-      bio: 'Excited to share knowledge, discover learning partners, and collaborate in study groups.',
-      teachSkill: 'React',
-      learnSkill: 'Spanish',
-      avatar: createAvatarSvg(getInitials(cleanName), '#4F46E5', '#8B5CF6'),
-    }
-
-    setState((prev) => ({
-      ...prev,
-      isSignedIn: true,
-      activeEmail: cleanEmail,
-      accounts: [
-        ...prev.accounts,
-        {
-          email: cleanEmail,
-          password,
-          profile: newProfile,
-        },
-      ],
-    }))
-
-    return { ok: true, user: newProfile }
   }
 
   const updateSkills = ({ teachSkill, learnSkill }) => {
@@ -161,20 +230,37 @@ export function AppProvider({ children }) {
     const cleanTeach = String(teachSkill || '').trim()
     const cleanLearn = String(learnSkill || '').trim()
 
-    setState((prev) => ({
-      ...prev,
-      accounts: prev.accounts.map((acc) => {
-        if (acc.profile.id !== currentUser.id) return acc
-        return {
-          ...acc,
-          profile: {
-            ...acc.profile,
-            teachSkill: cleanTeach,
-            learnSkill: cleanLearn,
-          },
-        }
-      }),
-    }))
+    setState((prev) => {
+      const exists = prev.accounts.some((acc) => acc.profile.id === currentUser.id)
+      const nextAccounts = exists
+        ? prev.accounts.map((acc) => {
+            if (acc.profile.id !== currentUser.id) return acc
+            return {
+              ...acc,
+              profile: {
+                ...acc.profile,
+                teachSkill: cleanTeach,
+                learnSkill: cleanLearn,
+              },
+            }
+          })
+        : [
+            ...prev.accounts,
+            {
+              email: currentUser.email,
+              profile: {
+                ...currentUser,
+                teachSkill: cleanTeach,
+                learnSkill: cleanLearn,
+              },
+            },
+          ]
+
+      return {
+        ...prev,
+        accounts: nextAccounts,
+      }
+    })
 
     return { ok: true }
   }
@@ -299,12 +385,11 @@ export function AppProvider({ children }) {
   }
 
   const value = {
-    isSignedIn: state.isSignedIn,
+    isSignedIn,
+    authLoading,
     currentUser,
     sampleStudents: SAMPLE_STUDENTS,
     groups: state.groups,
-    toggleSampleUser,
-    signInAsDemo,
     logout,
     login,
     register,

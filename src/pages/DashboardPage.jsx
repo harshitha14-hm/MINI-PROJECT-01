@@ -1,4 +1,4 @@
-import { Lock, Sparkles, UserCheck, Users } from 'lucide-react'
+import { Lock, Sparkles, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import GroupsTab from '../components/GroupsTab'
@@ -6,7 +6,7 @@ import SkillsAndMatchesTab from '../components/SkillsAndMatchesTab'
 import { useApp } from '../context/AppContext'
 
 export default function DashboardPage() {
-  const { isSignedIn, currentUser, signInAsDemo } = useApp()
+  const { isSignedIn, authLoading, currentUser } = useApp()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const initialTab = searchParams.get('tab') === 'groups' ? 'groups' : 'skills'
@@ -24,6 +24,14 @@ export default function DashboardPage() {
     setSearchParams({ tab }, { replace: true })
   }
 
+  if (authLoading) {
+    return (
+      <div className="mx-auto flex min-h-[calc(100vh-14rem)] max-w-6xl items-center justify-center px-4 py-12 sm:px-6">
+        <p className="text-sm font-medium text-slate-600">Loading your account...</p>
+      </div>
+    )
+  }
+
   if (!isSignedIn || !currentUser) {
     return (
       <div className="mx-auto flex min-h-[calc(100vh-14rem)] max-w-6xl items-center justify-center px-4 py-12 sm:px-6">
@@ -31,24 +39,17 @@ export default function DashboardPage() {
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF2FF] text-[#4F46E5]">
             <Lock className="h-7 w-7" aria-hidden="true" />
           </div>
-          <h1 className="mt-4 text-2xl font-bold text-[#1E1B4B]">Visitor Mode Active</h1>
+          <h1 className="mt-4 text-2xl font-bold text-[#1E1B4B]">Sign In Required</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            Sign in with a sample student profile—or toggle the Sample User switch in the navbar—to
-            update your skills, view suggested matches, and join or create study groups.
+            Please log in or create an account to update your skills, view suggested matches, and
+            join or create study groups.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <button type="button" onClick={signInAsDemo} className="btn-primary">
-              <UserCheck className="h-4 w-4" aria-hidden="true" />
-              Sign In as Sample Student
-            </button>
-            <Link to="/login" className="btn-secondary">
-              Go to Login
+            <Link to="/login" className="btn-primary">
+              Login
             </Link>
-            <Link
-              to="/register"
-              className="text-sm font-semibold text-[#4F46E5] hover:underline"
-            >
-              Register New Profile
+            <Link to="/register" className="btn-secondary">
+              Register
             </Link>
           </div>
         </div>

@@ -1,8 +1,7 @@
-import { AlertCircle, Info, LogIn } from 'lucide-react'
+import { AlertCircle, LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
-import { SAMPLE_CREDENTIALS } from '../data/sampleData'
 import { validateLoginForm } from '../utils/validation'
 
 export default function LoginPage() {
@@ -12,6 +11,7 @@ export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' })
   const [fieldErrors, setFieldErrors] = useState({})
   const [authError, setAuthError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -20,16 +20,7 @@ export default function LoginPage() {
     setAuthError('')
   }
 
-  const handleFillSample = () => {
-    setForm({
-      email: SAMPLE_CREDENTIALS[0].email,
-      password: SAMPLE_CREDENTIALS[0].password,
-    })
-    setFieldErrors({})
-    setAuthError('')
-  }
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     const errors = validateLoginForm(form)
     if (Object.keys(errors).length > 0) {
@@ -37,13 +28,19 @@ export default function LoginPage() {
       return
     }
 
-    const result = login(form.email, form.password)
-    if (!result.ok) {
-      setAuthError(result.error)
-      return
-    }
+    setIsSubmitting(true)
+    setAuthError('')
+    try {
+      const result = await login(form.email, form.password)
+      if (!result.ok) {
+        setAuthError(result.error)
+        return
+      }
 
-    navigate('/dashboard')
+      navigate('/dashboard')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -55,30 +52,8 @@ export default function LoginPage() {
           </div>
           <h1 className="mt-4 text-2xl font-bold text-[#1E1B4B]">Welcome Back</h1>
           <p className="mt-1.5 text-sm text-slate-600">
-            Sign in with a sample student profile to explore Skill Swap.
+            Sign in to your Skill Swap account to explore matches and study groups.
           </p>
-        </div>
-
-        {/* Demo credentials banner */}
-        <div className="mt-5 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/70 p-3.5 text-xs text-[#1E1B4B]">
-          <div className="flex items-start gap-2.5">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#4F46E5]" aria-hidden="true" />
-            <div className="flex-1">
-              <p className="font-semibold">Prototype Sample Credentials</p>
-              <p className="mt-0.5 text-slate-600">
-                Email: <code className="font-semibold text-[#4338CA]">{SAMPLE_CREDENTIALS[0].email}</code>
-                <br />
-                Password: <code className="font-semibold text-[#4338CA]">{SAMPLE_CREDENTIALS[0].password}</code>
-              </p>
-              <button
-                type="button"
-                onClick={handleFillSample}
-                className="mt-2 font-semibold text-[#4F46E5] underline underline-offset-2 hover:text-[#4338CA]"
-              >
-                Fill sample credentials
-              </button>
-            </div>
-          </div>
         </div>
 
         {authError ? (
@@ -138,8 +113,12 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <button type="submit" className="btn-primary w-full py-2.5">
-            Login
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="btn-primary w-full py-2.5 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting ? 'Logging in...' : 'Login'}
           </button>
         </form>
 
